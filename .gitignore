@@ -1,2 +1,4 @@
 /build*/
 /submitpp-jobs/
+/dist/
+__pycache__/

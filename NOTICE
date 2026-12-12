@@ -1,0 +1,8 @@
+Submit++
+Copyright 2026 Submit++ contributors
+
+Submit++ was inspired by Submitit, the Python job submission library by
+Facebook, Inc. and its affiliates (https://github.com/facebookincubator/submitit).
+In particular, its typed tasks, job handles and result retrieval draw on
+Submitit's programming model. Submit++ implements its own C++ worker and
+file protocols. This distribution does not bundle Submitit.

@@ -1,0 +1,21 @@
+# Direct CMake builds do not need Python. Prefer the sdist metadata or a release tag.
+if(SUBMITPP_VERSION)
+    return()
+endif()
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/PKG-INFO")
+    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/PKG-INFO" metadata REGEX "^Version: " LIMIT_COUNT 1)
+    string(REGEX MATCH "[0-9]+(\\.[0-9]+)*" SUBMITPP_VERSION "${metadata}")
+elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/.git")
+    find_package(Git QUIET)
+    if(Git_FOUND)
+        execute_process(COMMAND "${GIT_EXECUTABLE}" describe --tags --exact-match --match "v[0-9]*"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" OUTPUT_VARIABLE tag
+            OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+        if(tag MATCHES "^v([0-9]+\\.[0-9]+\\.[0-9]+(\\.[0-9]+)?)$")
+            set(SUBMITPP_VERSION "${CMAKE_MATCH_1}")
+        endif()
+    endif()
+endif()
+if(NOT SUBMITPP_VERSION)
+    set(SUBMITPP_VERSION "0.0.0")
+endif()

@@ -1,6 +1,6 @@
 # Submit++ 实现边界
 
-本说明对应 C++20 版本 0.5。`dev/submitit` 是阅读参考，构建不复制也不加载 Python 代码。
+Submit++ 的 C++20 作业模型受到 [Submitit](https://github.com/facebookincubator/submitit) 启发。Python 包负责分发 C++ 源码和定位 CMake 配置，作业执行无需 Python。
 
 ## 从提交到执行
 

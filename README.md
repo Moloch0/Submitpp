@@ -1,14 +1,33 @@
-# Submit++ 0.5.0
+# Submit++
 
 Submit++ 是用于 Linux Slurm 集群的 C++20 作业提交库。把计算函数编译到可执行文件中，提交端写入参数，计算节点直接启动同一个程序，调用者通过 `Job<T>` 取回结果。提交端和计算端均无需 Python、Submitit 或 Paralance。
 
 目前支持单节点、单进程的单作业和作业数组。一个进程可以申请多个 CPU，进程内的并行方式由应用决定。没有 Local Executor，已保存的输入可以在本机独立重放。
 
-Submit++ 借鉴了 Submitit 的提交与结果获取模型。两者使用独立协议。Submitit 使用 Python pickle/cloudpickle，Submit++ 使用预编译任务、MessagePack 和 JSON 元数据，作业目录无法互相恢复。
+Submit++ 受到 [Submitit](https://github.com/facebookincubator/submitit) 启发，借鉴了它的作业提交、句柄管理和结果获取模型。两者使用独立协议。Submitit 使用 Python pickle/cloudpickle，Submit++ 使用预编译任务、MessagePack 和 JSON 元数据，作业目录无法互相恢复。
 
-## 构建
+## 通过 PyPI 安装 C++ SDK
 
-需要 CMake 3.20+、支持 C++20 的编译器、nlohmann_json 3.10+ 和 zlib 1.2.9+。构建、安装和下游链接均无需 Slurm 头文件、动态库或命令。CLI 和 Native 共用一个 CMake 目标。
+```sh
+python -m pip install submitpp
+python -m submitpp --version
+cmake -S . -B build -DSubmitPP_DIR="$(python -m submitpp --cmakedir)"
+cmake --build build
+```
+
+后两条命令在你的 C++ 应用目录中执行。应用的 `CMakeLists.txt` 使用同一个导入目标。
+
+```cmake
+find_package(SubmitPP CONFIG REQUIRED)
+add_executable(app main.cpp)
+target_link_libraries(app PRIVATE SubmitPP::submitpp)
+```
+
+wheel 提供 C++ 源码、头文件及可迁移的 CMake 配置。Python 3.10+ 用于安装和查询路径，也可以调用 `submitpp.get_cmake_dir()` 和 `submitpp.get_include()`。CMake 使用应用的工具链编译并静态链接 Submit++。不提供 Python 作业接口，运行应用时无需 Python。
+
+## 直接从源码构建
+
+两种方式在编译 C++ 时均需要 CMake 3.20+、支持 C++20 的编译器、nlohmann_json 3.10+ 和 zlib 1.2.9+。构建、安装和下游链接均无需 Slurm 头文件、动态库或命令。CLI 和 Native 共用一个 CMake 目标。
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -18,15 +37,9 @@ ctest --test-dir build --output-on-failure
 cmake --install build --prefix "$PWD/build/install"
 ```
 
-`ctest` 只运行 `submitpp.offline`。其中包含 Native 状态转换和加载失败检查。真实集群验证工具需单独构建，见[验证记录](docs/verification.md)。
+`ctest` 只运行 `submitpp.offline`。其中包含 Native 状态转换和加载失败检查。真实集群验证工具需单独构建，见[验证记录](https://github.com/Moloch0/Submitpp/blob/main/docs/verification.md)。
 
-从 0.4 升级时移除 `SUBMITPP_NATIVE` 和 `Slurm_ROOT`，把原来的 `SubmitPP::slurm_native` 链接项换为 `SubmitPP::submitpp`。通过 `CMAKE_PREFIX_PATH` 指定安装前缀后可在应用中使用以下配置。
-
-```cmake
-find_package(SubmitPP 0.5 CONFIG REQUIRED)
-add_executable(app main.cpp)
-target_link_libraries(app PRIVATE SubmitPP::submitpp)
-```
+从 0.4 升级时移除 `SUBMITPP_NATIVE` 和 `Slurm_ROOT`，把原来的 `SubmitPP::slurm_native` 链接项换为 `SubmitPP::submitpp`。将安装前缀传给 `CMAKE_PREFIX_PATH`，应用使用上面相同的 `find_package` 和链接配置。
 
 ## 最小程序
 
@@ -70,7 +83,7 @@ for (const auto& job : submitpp::as_completed(jobs))
     values[job.input_index()] = job.result();
 ```
 
-如需在进程中断后找回本次提交，可用 [`SlurmOptions::on_prepared`](docs/api.md#首次提交前登记身份) 在首次远端提交前保存集合目录。另一个连接同一集群的进程可用 `slurm.restore_group(sum, group_directory)` 恢复整组，用 `jobs.submissions()` 保存或传递已确认的物理提交记录。若仅恢复部分数组，`input_index()` 仍指向完整输入，分配结果空间时请使用原始输入总数。
+如需在进程中断后找回本次提交，可用 [`SlurmOptions::on_prepared`](https://github.com/Moloch0/Submitpp/blob/main/docs/api.md#首次提交前登记身份) 在首次远端提交前保存集合目录。另一个连接同一集群的进程可用 `slurm.restore_group(sum, group_directory)` 恢复整组，用 `jobs.submissions()` 保存或传递已确认的物理提交记录。若仅恢复部分数组，`input_index()` 仍指向完整输入，分配结果空间时请使用原始输入总数。
 
 提交进程中断后，`inspect_group()` 可在没有 Slurm 命令的环境中读取集合清单。下面的代码只接管已确认的物理数组，`unknown` 和 `submitting` 仍需另外核实。
 
@@ -94,7 +107,7 @@ while (!completed.empty()) {
 | `submitpp::cli()` | 默认使用 `PATH` 下的 Slurm 命令 |
 | `submitpp::cli(command_directory)` | 使用指定目录下的 `sbatch`、`sacct`、`squeue` 和 `scancel`，可接入站点命令代理 |
 
-Native 首期仅支持本集群已验证的 Linux x86-64 GridView Slurm 20.11.8 构建。库的 GNU Build ID、API 版本和所需符号都必须匹配。其他构建请显式使用 CLI。`native_available(path)` 可在初始化前检查加载条件，详见[运行时加载](docs/api.md#native-运行时加载)。
+Native 首期仅支持本集群已验证的 Linux x86-64 GridView Slurm 20.11.8 构建。库的 GNU Build ID、API 版本和所需符号都必须匹配。其他构建请显式使用 CLI。`native_available(path)` 可在初始化前检查加载条件，详见[运行时加载](https://github.com/Moloch0/Submitpp/blob/main/docs/api.md#native-运行时加载)。
 
 ```cpp
 auto transport = submitpp::native("/opt/gridview/slurm/lib/libslurm.so.36");
@@ -102,7 +115,7 @@ auto transport = submitpp::native("/opt/gridview/slurm/lib/libslurm.so.36");
 
 Native 只实现当前支持的资源选项，不运行 `sbatch` 客户端插件。集群要求通过登录节点或指定命令提交时选择 CLI。程序不会在提交失败时自动切换通道。两种方式均由批处理脚本 `exec` 启动 Worker，无需 `srun`。
 
-[完整示例](examples/square.cpp) 每次执行以下任一命令都会提交一个含两个元素的数组，每个元素申请 1 CPU、256 MiB、2 分钟。
+[完整示例](https://github.com/Moloch0/Submitpp/blob/main/examples/square.cpp) 每次执行以下任一命令都会提交一个含两个元素的数组，每个元素申请 1 CPU、256 MiB、2 分钟。
 
 ```sh
 LD_LIBRARY_PATH=/opt/gridview/slurm/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} build/submitpp-example ./jobs normal native
@@ -111,10 +124,25 @@ build/submitpp-example ./jobs normal "$HOME/.local/libexec/slurm-command-proxy"
 
 ## 查阅
 
-- [公共 API 与故障处理](docs/api.md)
-- [实现与依赖关系](docs/architecture.md)
-- [文件协议与生命周期](docs/protocol.md)
-- [离线与真实集群验证记录](docs/verification.md)
-- [初始调研](docs/设计方案.md) 中还包含尚未实施的设计选项。
+- [公共 API 与故障处理](https://github.com/Moloch0/Submitpp/blob/main/docs/api.md)
+- [实现与依赖关系](https://github.com/Moloch0/Submitpp/blob/main/docs/architecture.md)
+- [文件协议与生命周期](https://github.com/Moloch0/Submitpp/blob/main/docs/protocol.md)
+- [离线与真实集群验证记录](https://github.com/Moloch0/Submitpp/blob/main/docs/verification.md)
 
-`dev/submitit` 保留为上游参考代码，不参与构建和运行。
+## 版本与发布
+
+发布标签采用北京时间的 `vYYYY.M.D`，同日后续版本依次追加 `.1`、`.2`。在准备发布的干净提交上执行以下命令，最后一步会触发正式 PyPI 发布。
+
+```sh
+git fetch origin --tags
+version=$(python tools/calver.py)
+git tag "v$version"
+python -m build
+git push origin "v$version"
+```
+
+`setuptools-scm` 从标签生成版本，源码包保留该版本。GitHub Actions 只在 PyPI 明确返回该版本不存在时构建，上传后核验文件名、大小与 SHA256。直接构建 C++ 时优先读取源码包元数据或当前提交的发布标签，无版本信息时使用 `0.0.0`，可通过 `-DSUBMITPP_VERSION=...` 指定。
+
+## 许可与致谢
+
+Submit++ 按 [Apache License 2.0](https://github.com/Moloch0/Submitpp/blob/main/LICENSE) 发布。感谢 Facebook 及各位贡献者开发的 [Submitit](https://github.com/facebookincubator/submitit)。Submitit 采用 MIT 许可，Submit++ 的发行包不包含其源码。详见 [NOTICE](https://github.com/Moloch0/Submitpp/blob/main/NOTICE)。

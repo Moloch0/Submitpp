@@ -186,4 +186,4 @@ auto complete = slurm.restore_group(sum, physical.group_directory());
 
 ## 版本兼容
 
-0.4 修改了公共结构体和异常类型的布局，升级时需要重新编译并链接客户端和 Worker。0.5 统一导出 `SubmitPP::submitpp`，不再导出 `SubmitPP::slurm_native`。CMake 包按次版本匹配，显式指定版本的消费者请使用 `find_package(SubmitPP 0.5 CONFIG REQUIRED)`。持久化协议仍为 `submitpp/1` 和 `submitpp-group/1`。恢复或重放旧作业仍须提供匹配的任务名称、版本和编解码规则。
+0.4 修改了公共结构体和异常类型的布局，升级时需要重新编译并链接客户端和 Worker。0.5 统一导出 `SubmitPP::submitpp`，不再导出 `SubmitPP::slurm_native`。公开发行版本使用 CalVer，`find_package(SubmitPP CONFIG REQUIRED)` 适用于直接安装和 PyPI SDK。指定版本时按最低版本匹配，使用 `EXACT` 可锁定发布版本。日期不表示 ABI 兼容性。持久化协议仍为 `submitpp/1` 和 `submitpp-group/1`。恢复或重放旧作业仍须提供匹配的任务名称、版本和编解码规则。
